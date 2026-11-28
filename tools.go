@@ -40,14 +40,18 @@ func (l *ToolLoop) Call(ctx context.Context, name string, args json.RawMessage) 
 	return l.Execute(ctx, name, args)
 }
 func (l *ToolLoop) Turn(ctx context.Context, t Turn) (string, error) {
+	if d, ok := ctx.Deadline(); ok && t.Reserve > 0 {
+		reserve := time.Duration(t.Reserve) * time.Second
+		if quarter := time.Until(d) / 4; reserve > quarter && quarter > 0 {
+			reserve = quarter
+		}
+		var stop context.CancelFunc
+		ctx, stop = context.WithDeadline(ctx, d.Add(-reserve))
+		defer stop()
+	}
 	if t.Timeout > 0 {
 		var stop context.CancelFunc
 		ctx, stop = context.WithTimeout(ctx, time.Duration(t.Timeout)*time.Second)
-		defer stop()
-	}
-	if d, ok := ctx.Deadline(); ok && t.Timeout == 0 && t.Reserve > 0 && time.Until(d) > 2*time.Duration(t.Reserve)*time.Second {
-		var stop context.CancelFunc
-		ctx, stop = context.WithDeadline(ctx, d.Add(-time.Duration(t.Reserve)*time.Second))
 		defer stop()
 	}
 	var tools []Tool
